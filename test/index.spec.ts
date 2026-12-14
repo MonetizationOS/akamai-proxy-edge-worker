@@ -273,6 +273,23 @@ describe('MonetizationOS Proxy', () => {
         expect(setCookies[0]).toBe(originSetCookieValue)
     })
 
+    it('keeps a new visitor\'s anonymous cookie as its own Set-Cookie when a workflow replaces the cookies', async () => {
+        mockHttpRequest({
+            responseHeaders: { 'Set-Cookie': ['theme=from-origin; Path=/'] },
+            surfaceDecisions: {
+                ...surfaceDecisionsResponse,
+                surfaceBehavior: { http: { headers: { 'Content-Type': 'text/html' }, cookies: ['paywall=1; Path=/'] } },
+            },
+        })
+
+        const res = await responseProvider(createMockRequest())
+
+        expect(getHeaderValues(res.headers, 'set-cookie')).toEqual([
+            'paywall=1; Path=/',
+            'anon-session=id; Path=/; Max-Age=31536000; Secure; SameSite=Lax',
+        ])
+    })
+
     it('rewrites origin header links', async () => {
         mockHttpRequest({
             responseHeaders: { Location: ['https://origin.example/redirect'] },
