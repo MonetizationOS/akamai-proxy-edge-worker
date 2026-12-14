@@ -11,6 +11,7 @@ export const testEnv = {
     INJECT_SCRIPT_URL: 'https://example.com/web-components-latest.js',
     MONETIZATION_OS_HOST: 'https://api.monetizationos.com',
     MONETIZATION_OS_ENDPOINTS_PREFIX: '/mos-endpoints/',
+    MONETIZATION_OS_NAMESPACES_PREFIX: '/mos-namespaces/',
     MONETIZATION_OS_API_PATH_PREFIX: '/mos-api',
     MONETIZATION_OS_SECRET_KEY: 'sk_test_123_key.payload',
     SURFACE_DECISIONS_IGNORE_PATHS: '',

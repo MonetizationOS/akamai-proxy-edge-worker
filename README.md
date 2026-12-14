@@ -29,6 +29,7 @@ Set these in your Akamai property using the **Set Variable** behavior with the `
 | `PMUSER_INJECT_SCRIPT_URL` | `INJECT_SCRIPT_URL` | URL of the MonetizationOS web components script to inject when component transforms run. |
 | `PMUSER_MOS_HOST` | `MONETIZATION_OS_HOST` | MonetizationOS API host. Defaults to `https://api.monetizationos.com` in the worker config. |
 | `PMUSER_MOS_ENDPOINTS_PREFIX` | `MONETIZATION_OS_ENDPOINTS_PREFIX` | Path prefix for proxied custom endpoints. Defaults to `/mos-endpoints/` in the worker config. |
+| `PMUSER_MOS_NAMESPACES_PREFIX` | `MONETIZATION_OS_NAMESPACES_PREFIX` | Path prefix for the endpoints an app installed, requested as `<prefix><appId>/endpoints/<path>`. Defaults to `/mos-namespaces/` in the worker config. |
 | `PMUSER_MOS_API_PREFIX` | — | Path prefix for the Property Manager rule that forwards API sub-requests to `api.monetizationos.com`. Defaults to `/mos-api`. |
 
 `httpRequest()` only reaches hostnames served through your Akamai property. API sub-requests use relative URLs such as `{PMUSER_MOS_API_PREFIX}/api/v1/...` (default `/mos-api/api/v1/...`), which your property must map to `api.monetizationos.com` (see [Property Manager configuration](#property-manager-configuration) below).

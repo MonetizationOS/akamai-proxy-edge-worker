@@ -22,6 +22,7 @@ vi.mock('../src/env', () => ({
         INJECT_SCRIPT_URL: 'https://example.com/web-components-latest.js',
         MONETIZATION_OS_HOST: 'https://api.monetizationos.com',
         MONETIZATION_OS_ENDPOINTS_PREFIX: '/mos-endpoints/',
+        MONETIZATION_OS_NAMESPACES_PREFIX: '/mos-namespaces/',
         MONETIZATION_OS_API_PATH_PREFIX: '/mos-api',
         MONETIZATION_OS_SECRET_KEY: 'sk_test_123_key.payload',
         SURFACE_DECISIONS_IGNORE_PATHS: '',
@@ -157,6 +158,18 @@ describe('MonetizationOS Proxy', () => {
             vi.mocked(httpRequest).mock.calls.some(([url]: [string]) => String(url).startsWith('/mos-api/api/v1/envs/')),
         ).toBe(
             true,
+        )
+    })
+
+    it('proxies app endpoint requests under PMUSER_MOS_NAMESPACES_PREFIX to the app namespace', async () => {
+        vi.mocked(loadEnv).mockReturnValueOnce({ ...testEnv, MONETIZATION_OS_NAMESPACES_PREFIX: '/apps/' })
+        mockHttpRequest()
+
+        const res = await responseProvider(createMockRequest({ path: '/apps/app_1/endpoints/hello' }))
+
+        expect(await getBodyText(res.body)).toBe('response')
+        expect(vi.mocked(httpRequest).mock.calls.map(([url]) => url)).toContain(
+            '/mos-api/api/v1/envs/test_123/namespaces/app_1/endpoints/hello',
         )
     })
 
