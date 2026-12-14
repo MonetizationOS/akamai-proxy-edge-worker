@@ -8,6 +8,7 @@ export type Env = {
     INJECT_SCRIPT_URL: string
     MONETIZATION_OS_HOST: string
     MONETIZATION_OS_ENDPOINTS_PREFIX: string
+    MONETIZATION_OS_NAMESPACES_PREFIX: string
     /**
      * Akamai-only. Property Manager path prefix (e.g. `/mos-api`) for worker `httpRequest()`
      * sub-calls to the MonetizationOS API. Not used by `@monetizationos/proxy` or other workers.
@@ -37,6 +38,7 @@ export function loadEnv(request: AkamaiRequest): Env {
         INJECT_SCRIPT_URL: variable('PMUSER_INJECT_SCRIPT_URL'),
         MONETIZATION_OS_HOST: variable('PMUSER_MOS_HOST'),
         MONETIZATION_OS_ENDPOINTS_PREFIX: variable('PMUSER_MOS_ENDPOINTS_PREFIX'),
+        MONETIZATION_OS_NAMESPACES_PREFIX: variable('PMUSER_MOS_NAMESPACES_PREFIX'),
         MONETIZATION_OS_API_PATH_PREFIX: variable('PMUSER_MOS_API_PREFIX'),
         MONETIZATION_OS_SECRET_KEY: variable('PMUSER_MOS_SECRET_KEY'),
         SURFACE_DECISIONS_IGNORE_PATHS: variable('PMUSER_SURFACE_DECISIONS_IGNORE_PATHS'),

@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { responseProvider } from '../src/main'
 import { loadEnv } from '../src/env'
 import { httpRequest } from 'http-request'
+import { createResponse } from 'create-response'
 import {
     createMockRequest,
     getBodyText,
@@ -21,12 +22,18 @@ vi.mock('../src/env', () => ({
         INJECT_SCRIPT_URL: 'https://example.com/web-components-latest.js',
         MONETIZATION_OS_HOST: 'https://api.monetizationos.com',
         MONETIZATION_OS_ENDPOINTS_PREFIX: '/mos-endpoints/',
+        MONETIZATION_OS_NAMESPACES_PREFIX: '/mos-namespaces/',
         MONETIZATION_OS_API_PATH_PREFIX: '/mos-api',
         MONETIZATION_OS_SECRET_KEY: 'sk_test_123_key.payload',
         SURFACE_DECISIONS_IGNORE_PATHS: '',
         SURFACE_DECISIONS_COOKIES: '',
     }),
 }))
+
+vi.mock('create-response', async (importOriginal) => {
+    const actual = await importOriginal<typeof import('create-response')>()
+    return { createResponse: vi.fn(actual.createResponse) }
+})
 
 describe('MonetizationOS Proxy', () => {
     afterEach(() => {
@@ -59,6 +66,26 @@ describe('MonetizationOS Proxy', () => {
         expect(res.status).toBe(200)
         expect(typeof res.body).not.toBe('string')
         expect(res.body).toBe(bodyStream)
+    })
+
+    it('streams HTML served with a mixed-case Content-Type', async () => {
+        mockHttpRequest({ contentType: 'Text/HTML' })
+
+        const res = await responseProvider(createMockRequest())
+        expect(res.status).toBe(200)
+        expect(typeof res.body).not.toBe('string')
+        expect(await getBodyText(res.body)).toContain('<h1>Test</h1>')
+    })
+
+    it('returns a 500 when converting the response fails', async () => {
+        mockHttpRequest()
+        vi.mocked(createResponse).mockImplementationOnce(() => {
+            throw new Error('body too large')
+        })
+
+        const res = await responseProvider(createMockRequest())
+        expect(res.status).toBe(500)
+        expect(res.body).toBe('Error: body too large')
     })
 
     it('proxies GET JSON requests', async () => {
@@ -99,6 +126,16 @@ describe('MonetizationOS Proxy', () => {
         expect(options?.headers?.accept).toEqual(['text/html'])
     })
 
+    it('sends the viewer host and protocol to the origin as X-Forwarded headers', async () => {
+        mockHttpRequest({ responseBody: { success: true } })
+
+        await responseProvider(createMockRequest({ scheme: 'http', host: 'news.example' }))
+
+        const options = vi.mocked(httpRequest).mock.calls[0]?.[1] as { headers?: Record<string, string[]> }
+        expect(options?.headers?.['x-forwarded-host']).toEqual(['news.example'])
+        expect(options?.headers?.['x-forwarded-proto']).toEqual(['http'])
+    })
+
     it('proxies POST requests with body', async () => {
         mockHttpRequest({ responseBody: { success: true } })
 
@@ -122,6 +159,47 @@ describe('MonetizationOS Proxy', () => {
         ).toBe(
             true,
         )
+    })
+
+    it('proxies app endpoint requests under PMUSER_MOS_NAMESPACES_PREFIX to the app namespace', async () => {
+        vi.mocked(loadEnv).mockReturnValueOnce({ ...testEnv, MONETIZATION_OS_NAMESPACES_PREFIX: '/apps/' })
+        mockHttpRequest()
+
+        const res = await responseProvider(createMockRequest({ path: '/apps/app_1/endpoints/hello' }))
+
+        expect(await getBodyText(res.body)).toBe('response')
+        expect(vi.mocked(httpRequest).mock.calls.map(([url]) => url)).toContain(
+            '/mos-api/api/v1/envs/test_123/namespaces/app_1/endpoints/hello',
+        )
+    })
+
+    it('sends the public API key and request context with custom endpoint requests', async () => {
+        mockHttpRequest()
+
+        await responseProvider(createMockRequest({ path: '/mos-endpoints/custom-endpoint' }))
+
+        const endpointCall = vi.mocked(httpRequest).mock.calls.find(([url]) =>
+            String(url).startsWith('/mos-api/api/v1/envs/'),
+        )
+        const headers = (endpointCall?.[1] as { headers: Record<string, string[]> }).headers
+        expect(headers['x-mos-key']).toEqual(['PublicBearer sk_test_123_key.payload'])
+        expect(JSON.parse(headers['x-mos-endpoint-request-context']![0]!)).toMatchObject({
+            identity: expect.any(Object),
+            clientMetadata: { akamai: { host: 'https://test.example' } },
+        })
+    })
+
+    it('authenticates /mos-api routes to MonetizationOS with the public API key', async () => {
+        mockHttpRequest()
+
+        await responseProvider(
+            createMockRequest({ path: '/mos-api/access-checks', method: 'POST', body: '{"resource":"r1"}' }),
+        )
+
+        const apiCall = vi.mocked(httpRequest).mock.calls.find(([url]) => url === '/mos-api/api/v1/access-checks')
+        const options = apiCall?.[1] as { headers: Record<string, string[]>; body: string }
+        expect(options.headers.authorization).toEqual(['PublicBearer sk_test_123_key.payload'])
+        expect(JSON.parse(options.body)).toMatchObject({ resource: 'r1' })
     })
 
     it('fetch surface decisions for HTML responses', async () => {
@@ -158,6 +236,19 @@ describe('MonetizationOS Proxy', () => {
         })
     })
 
+    it('sends the Akamai client IP to surface decisions', async () => {
+        mockHttpRequest()
+
+        await responseProvider(createMockRequest({ clientIp: '203.0.113.7' }))
+
+        const decisionsCall = vi.mocked(httpRequest).mock.calls.find(([url]) =>
+            String(url).includes('/api/v1/surface-decisions'),
+        )
+        expect(decisionsCall).toBeDefined()
+        const options = decisionsCall![1] as { body?: string }
+        expect(JSON.parse(options.body!).http.clientIP).toBe('203.0.113.7')
+    })
+
     it('preserves 404 origin HTTP status code for HTML responses', async () => {
         mockHttpRequest({
             status: 404,
@@ -180,6 +271,23 @@ describe('MonetizationOS Proxy', () => {
         const setCookies = getHeaderValues(res.headers, 'set-cookie')
         expect(setCookies.length).toBe(1)
         expect(setCookies[0]).toBe(originSetCookieValue)
+    })
+
+    it('keeps a new visitor\'s anonymous cookie as its own Set-Cookie when a workflow replaces the cookies', async () => {
+        mockHttpRequest({
+            responseHeaders: { 'Set-Cookie': ['theme=from-origin; Path=/'] },
+            surfaceDecisions: {
+                ...surfaceDecisionsResponse,
+                surfaceBehavior: { http: { headers: { 'Content-Type': 'text/html' }, cookies: ['paywall=1; Path=/'] } },
+            },
+        })
+
+        const res = await responseProvider(createMockRequest())
+
+        expect(getHeaderValues(res.headers, 'set-cookie')).toEqual([
+            'paywall=1; Path=/',
+            'anon-session=id; Path=/; Max-Age=31536000; Secure; SameSite=Lax',
+        ])
     })
 
     it('rewrites origin header links', async () => {
@@ -231,6 +339,19 @@ describe('MonetizationOS Proxy', () => {
         const text = await getBodyText(res.body)
         includes.forEach((s) => expect(text).toContain(s))
         excludes.forEach((s) => expect(text).not.toContain(s))
+    })
+
+    it('streams origin link rewriting through the polyfilled TextDecoder', async () => {
+        // EdgeWorkers has no global TextDecoder, so the core's streaming decode runs on the polyfill
+        mockHttpRequest({
+            responseBody: '<html><head></head><body><a href="https://origin.example/café">Café 🌍</a></body></html>',
+        })
+
+        const res = await responseProvider(createMockRequest())
+        const text = await getBodyText(res.body)
+
+        expect(res.status).toBe(200)
+        expect(text).toContain('<a href="https://test.example/café">Café 🌍</a>')
     })
 
     it.each([

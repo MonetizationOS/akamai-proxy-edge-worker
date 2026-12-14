@@ -19,6 +19,7 @@ export function createProxy(env: Env, akamaiRequest: AkamaiRequest): MOSProxy {
             mosHost: env.MONETIZATION_OS_HOST || 'https://api.monetizationos.com',
             mosSecretKey: env.MONETIZATION_OS_SECRET_KEY ?? '',
             mosEndpointsPrefix: env.MONETIZATION_OS_ENDPOINTS_PREFIX || '/mos-endpoints/',
+            mosNamespacesPrefix: env.MONETIZATION_OS_NAMESPACES_PREFIX || '/mos-namespaces/',
             anonymousSessionCookieName: env.ANONYMOUS_SESSION_COOKIE_NAME,
             authenticatedUserJwtCookieName: env.AUTHENTICATED_USER_JWT_COOKIE_NAME,
             injectScriptUrl: env.INJECT_SCRIPT_URL || undefined,
@@ -54,6 +55,8 @@ export function createProxy(env: Env, akamaiRequest: AkamaiRequest): MOSProxy {
                 }
             },
         })
+        // request.clientIp is Akamai's True-Client-IP; the fetch Request built from the Akamai request carries no IP header.
+        .withClientIP(() => akamaiRequest.clientIp)
         .build()
 }
 
